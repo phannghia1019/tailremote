@@ -594,6 +594,7 @@ export function initSession({
         lastIceState = pc.iceConnectionState || 'none';
         if (lastIceState === 'failed' || lastIceState === 'disconnected') snapshotRtcStats(pc);
       };
+      let recovering = false;
       pc.onconnectionstatechange = () => {
         if (current !== session) return;
         lastConnState = pc.connectionState || 'none';
@@ -602,10 +603,21 @@ export function initSession({
           clearAutoReconnect(true);
           if (!video.srcObject && stream.getVideoTracks().length > 0) video.srcObject = stream;
           ensureVideoPlaying();
+          if (recovering && firstFrameReady && !hostUpdating && !suppressAutoReconnect) {
+            // A resumed MediaStream may never emit a second playing event.
+            if (isStreamReady() && !video.paused) {
+              clearTimeout(connectOverlayTimer);
+              clearSlowConnect();
+              $('connection').hidden = true;
+            }
+            session.sendRaw('request-keyframe');
+          }
+          recovering = false;
           scheduleFirstFrameWatchdog();
           scheduleHide();
           jb.start();
         } else if (pc.connectionState === 'disconnected') {
+          recovering = true;
           jb.stop();
           snapshotRtcStats(pc);
           if (hostUpdating) return;
@@ -718,7 +730,9 @@ export function initSession({
   window.addEventListener('keydown', unlockAutoplayAudio, { capture: true, passive: true });
 
   video.onplaying = () => {
-    if (hostUpdating) return;
+    // Buffered frames can play after the transport has already dropped.
+    const state = current?.pc?.connectionState;
+    if (hostUpdating || !current || state === 'disconnected' || state === 'failed' || state === 'closed') return;
     current?.onFirstFrame?.();
     clearAutoReconnect(true);
     if (completedUpdateVersion !== null) {

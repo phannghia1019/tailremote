@@ -466,6 +466,31 @@ test('visibilitychange foreground watchdog checks decoded frame progress and rec
     t.mock.timers.tick(1200);
     await flush();
     assert.equal(offerCalls, 3);
+
+    // The same video can resume without a second "playing" event.
+    markSessionActive();
+    const recoveredPc = activePc;
+    activePc.connectionState = 'disconnected';
+    activePc.onconnectionstatechange();
+    t.mock.timers.tick(1500);
+    assert.equal(getEl('connection').hidden, false);
+    sentRaw.length = 0;
+    activePc.connectionState = 'connected';
+    activePc.onconnectionstatechange();
+    t.mock.timers.tick(300);
+    await flush();
+    assert.equal(activePc, recoveredPc);
+    assert.equal(getEl('connection').hidden, true);
+    assert.ok(sentRaw.includes('request-keyframe'));
+
+    // Buffered video playing during an outage must not cancel the retry.
+    activePc.connectionState = 'disconnected';
+    activePc.onconnectionstatechange();
+    t.mock.timers.tick(1500);
+    video.onplaying();
+    t.mock.timers.tick(300);
+    await flush();
+    assert.equal(offerCalls, 4);
   } finally {
     sessionMod.stopSession?.();
     t.mock.timers.reset();
