@@ -466,7 +466,7 @@ final class TailRTCSession: MediaTransportSession {
             throw MediaError("No host IP available for TailRTC negotiation.")
         }
 
-        let capMbps = min(max(options.maxBitrateMbps ?? 25, 1), 50)
+        let capMbps = min(max(options.maxBitrateMbps ?? 25, 1), 100)
         let capBps = capMbps * 1_000_000
         let fixedBps = options.fixedBenchmarkBitrateBps
         let initialBitrateBps = fixedBps ?? min(capBps, 4_000_000)
@@ -598,7 +598,7 @@ final class TailRTCSession: MediaTransportSession {
         var newCapBps = 0
         bitrateLock.withLock {
             if updateBitrate {
-                let capMbps = min(max(maxBitrateMbps ?? 25, 1), 50)
+                let capMbps = min(max(maxBitrateMbps ?? 25, 1), 100)
                 newCapBps = capMbps * 1_000_000
                 maxBitrateCapBps = newCapBps
                 let currentEffectiveBps = pendingBitrateBps ?? targetBitrateBps

@@ -251,6 +251,10 @@ class SmokeHTTPHandler(http.server.SimpleHTTPRequestHandler):
             self.offer_requests.append(body)
             self._send_json({"sessionID": "smoke-1", "sdp": ""})
             return
+        if path == "/api/sessions/smoke-1/stream":
+            self.race_hooks["last_stream"] = body
+            self._send_json({"ok": True})
+            return
         if path.startswith("/api/displays/") and path.endswith("/mode"):
             post_gate = self.race_hooks.get("mode_post_gate")
             if post_gate is not None and not post_gate.is_set():

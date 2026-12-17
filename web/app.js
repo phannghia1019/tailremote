@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { viewerMatchTarget } from './display-mode.js';
+import { viewerMatchTarget, streamQuality } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
@@ -71,6 +71,7 @@ function measureViewerHz() {
 const DEFAULTS = {
   codec: 'auto',
   dataSaver: false,
+  ultra: false,
   audio: true,
   touch: 'trackpad',
   view: 'fit',
@@ -124,7 +125,7 @@ function startViewer() {
     const tiers = availableFps();
     return {
       fps: dataSaver ? 30 : tiers[tiers.length - 1] || 60,
-      maxBitrateMbps: dataSaver ? 3 : null,
+      ...streamQuality(p),
     };
   }
 
@@ -139,7 +140,7 @@ function startViewer() {
           api('/api/sessions/' + encodeURIComponent(current.id) + '/stream', 'POST', {
             fps: nextFps,
             updateBitrate: true,
-            maxBitrateMbps: null,
+            maxBitrateMbps: streamQuality(prefs).maxBitrateMbps,
           }).catch(() => {});
         }
       }
@@ -169,7 +170,7 @@ function startViewer() {
     const curH = isWin ? (display.pixelHeight || display.height) : display.height;
     const mismatch = !phoneViewer && (curW !== target.width || curH !== target.height);
     $('displayMismatchDot').hidden = !mismatch;
-    setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
+    setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : prefs.ultra ? 'Ultra' : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
   }
 
@@ -550,6 +551,7 @@ function startViewer() {
     if (hostUpdating || !display || !prefs) return;
     resetStartupRecovery();
     prefs.dataSaver = true;
+    prefs.ultra = false;
     prefs.fps = streamMode(prefs).fps;
     save();
     refreshBadges();

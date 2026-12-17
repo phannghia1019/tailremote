@@ -25,7 +25,7 @@ bool tr_host_parse_bitrate_limit(const tr_jv_t *obj, uint32_t *out) {
     if (!tr_jv_is_num(v)) return false;
     double mbps = tr_jv_num(v, 50.0);
     if (mbps < 1.0) mbps = 1.0;
-    if (mbps > 50.0) mbps = 50.0;
+    if (mbps > 100.0) mbps = 100.0;
     *out = (uint32_t)(mbps * 1000000.0);
     return true;
 }

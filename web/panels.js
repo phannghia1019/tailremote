@@ -108,7 +108,7 @@ export function installPanels({
   let statTimer = null;
   let streamUpdates = Promise.resolve();
   let disposeModes = () => {};
-  let syncDataSaverUi = null;
+  let syncStreamModeUi = null;
   let syncOpenDisplayPanel = null;
   let creatingVirtualDisplay = false;
 
@@ -187,7 +187,7 @@ export function installPanels({
     clearInterval(statTimer);
     input.releaseAll();
     disposeModes();
-    syncDataSaverUi = null;
+    syncStreamModeUi = null;
     syncOpenDisplayPanel = null;
     content.replaceChildren();
     if (kind) panel.dataset.kind = kind;
@@ -204,7 +204,7 @@ export function installPanels({
     if (panel.open) return;
     delete panel.dataset.kind;
     disposeModes();
-    syncDataSaverUi = null;
+    syncStreamModeUi = null;
     syncOpenDisplayPanel = null;
     clearInterval(statTimer);
     const trigger = activeTrigger;
@@ -500,15 +500,16 @@ export function installPanels({
     connect();
   }
 
-  function setDataSaver(enabled) {
+  function setStreamMode(value) {
     const currentPrefs = getPrefs();
     if (!currentPrefs) return;
-    currentPrefs.dataSaver = Boolean(enabled);
+    currentPrefs.dataSaver = value === 'saver';
+    currentPrefs.ultra = value === 'ultra';
     const mode = streamMode(currentPrefs);
     currentPrefs.fps = mode.fps;
     save();
     refreshBadges();
-    syncDataSaverUi?.(currentPrefs.dataSaver);
+    syncStreamModeUi?.(mode.id);
     updateLiveStream({
       fps: mode.fps,
       updateBitrate: true,
@@ -519,21 +520,18 @@ export function installPanels({
   $('qualityButton').onclick = () => {
     if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
     const prefs = getPrefs();
-    const modeRow = segmentedField(
+    const modeRow = selectField(
       content,
       t('panel.streamMode'),
       [
         ['auto', t('panel.auto')],
+        ['ultra', 'Ultra (100 Mbps)'],
         ['saver', t('panel.dataSaver')],
       ],
-      prefs.dataSaver ? 'saver' : 'auto',
-      (value) => setDataSaver(value === 'saver'),
+      streamMode(prefs).id,
+      setStreamMode,
     );
-    const modeButtons = [...modeRow.querySelectorAll('.segmented button')];
-    syncDataSaverUi = (isSaver) => {
-      if (modeButtons[0]) modeButtons[0].setAttribute('aria-pressed', String(!isSaver));
-      if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
-    };
+    syncStreamModeUi = (value) => { modeRow.querySelector('select').value = value; };
     content.append(el('p', t('panel.streamModeDesc'), 'sub'));
     segmentedField(
       content,
@@ -766,5 +764,5 @@ export function installPanels({
     if (current) readReceiver(current).catch((error) => (receiver.textContent = error.message));
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  return { closePanel, openDisplayPanel, refreshUpdate, setStreamMode };
 }

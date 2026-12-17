@@ -53,11 +53,14 @@ void tailrtc_bwe_init(tailrtc_bwe_t *bwe, uint32_t min_bps, uint32_t max_bps)
 void tailrtc_bwe_set_limits(tailrtc_bwe_t *bwe, uint32_t min_bps, uint32_t max_bps)
 {
     if (!bwe) return;
+    const bool loss_unconstrained = bwe->loss_target_bps == bwe->max_bps;
     if (min_bps > 0) bwe->min_bps = min_bps;
     if (max_bps > 0) bwe->max_bps = max_bps;
     if (bwe->max_bps < bwe->min_bps) bwe->max_bps = bwe->min_bps;
     bwe->delay_target_bps = clamp_u32((double)bwe->delay_target_bps, bwe->min_bps, bwe->max_bps);
-    bwe->loss_target_bps = clamp_u32((double)bwe->loss_target_bps, bwe->min_bps, bwe->max_bps);
+    /* A higher user cap must not erase a lower target due to packet loss. */
+    bwe->loss_target_bps = loss_unconstrained ? bwe->max_bps :
+        clamp_u32((double)bwe->loss_target_bps, bwe->min_bps, bwe->max_bps);
     uint32_t combined = bwe->delay_target_bps < bwe->loss_target_bps
         ? bwe->delay_target_bps : bwe->loss_target_bps;
     bwe->target_bps = clamp_u32((double)combined, bwe->min_bps, bwe->max_bps);
@@ -97,7 +100,10 @@ int tailrtc_bwe_on_initial_rtt(tailrtc_bwe_t *bwe, double rtt_ms, uint32_t *out_
     if (rtt_ms >= 20.0) return 0;
     if (bwe->had_overuse || bwe->num_deltas != 0) return 0;
     double start_bps;
-    if (rtt_ms < 15.0) {
+    if (rtt_ms < 5.0 && bwe->max_bps >= 100000000u) {
+        /* Ultra on a low-latency LAN. TWCC still controls subsequent rates. */
+        start_bps = 30000000.0;
+    } else if (rtt_ms < 15.0) {
         start_bps = (bwe->max_bps >= 30000000u) ? 18000000.0 : 12000000.0;
     } else {
         start_bps = 10000000.0;

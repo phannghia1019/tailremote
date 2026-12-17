@@ -1,6 +1,6 @@
 import { createJitterBufferController, setViewerOffer, supportsEfficientHEVC } from './codec.js';
 import { api } from './api.js';
-import { resolveOfferMaxSize } from './display-mode.js';
+import { resolveOfferMaxSize, streamQuality } from './display-mode.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import {
@@ -660,7 +660,8 @@ export function initSession({
         audio: prefs.audio,
         showCursor: false,
       };
-      if (prefs.dataSaver) request.maxBitrateMbps = 3;
+      const { maxBitrateMbps } = streamQuality(prefs);
+      if (maxBitrateMbps != null) request.maxBitrateMbps = maxBitrateMbps;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
       if (autoHEVC) request.preferredCodec = 'H265';
       else if (hevcAutoFallback && prefs.codec === 'auto') request.preferredCodec = 'H264';

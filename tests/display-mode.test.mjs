@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viewerScreenSize, viewerMatchTarget, resolveOfferMaxSize } from '../web/display-mode.js';
+import { viewerScreenSize, viewerMatchTarget, resolveOfferMaxSize, streamQuality } from '../web/display-mode.js';
+
+test('Ultra requests 100 Mbps and Data Saver always overrides it', () => {
+  assert.deepEqual(streamQuality({}), { id: 'auto', maxBitrateMbps: null });
+  assert.deepEqual(streamQuality({ ultra: true }), { id: 'ultra', maxBitrateMbps: 100 });
+  assert.deepEqual(streamQuality({ ultra: true, dataSaver: true }), { id: 'saver', maxBitrateMbps: 3 });
+});
 
 function withViewerEnv(env, fn) {
   const prev = {

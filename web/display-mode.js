@@ -70,6 +70,12 @@ export function viewerMatchTarget(platform, { hiDPI } = {}) {
   return { width, height, hiDPI: hiDPI ?? dpr >= 1.5 };
 }
 
+export function streamQuality(prefs) {
+  if (prefs?.dataSaver) return { id: 'saver', maxBitrateMbps: 3 };
+  if (prefs?.ultra) return { id: 'ultra', maxBitrateMbps: 100 };
+  return { id: 'auto', maxBitrateMbps: null };
+}
+
 export function resolveOfferMaxSize(touchViewer, display = null, dataSaver = false) {
   if (touchViewer) {
     const longCap = dataSaver ? 1920 : 3840;

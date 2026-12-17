@@ -373,7 +373,7 @@ export function initOverlay({
               transfer.showToast(t('net.slowHint'), {
                 actionLabel: t('panel.dataSaver'),
                 onAction: () => {
-                  getPanels()?.setDataSaver?.(true);
+                  getPanels()?.setStreamMode?.('saver');
                   transfer.hideToast?.();
                 },
                 autoHideMs: 12000,
@@ -427,7 +427,7 @@ export function initOverlay({
       `ice=${session?.pc?.iceConnectionState || ice}`,
       `conn=${session?.pc?.connectionState || conn}`,
     ];
-    if (prefs) statusParts.push(`codec=${prefs.codec}, fps=${prefs.fps}, mode=${prefs.dataSaver ? 'dataSaver' : 'auto'}`);
+    if (prefs) statusParts.push(`codec=${prefs.codec}, fps=${prefs.fps}, mode=${prefs.dataSaver ? 'dataSaver' : prefs.ultra ? 'ultra' : 'auto'}`);
     if (host?.networkPath) statusParts.push(`path=${host.networkPath}`);
     if (host?.virtualDisplayDriverDisabled) statusParts.push('vdd=disabled');
     if (rtcStats) statusParts.push(rtcStats);

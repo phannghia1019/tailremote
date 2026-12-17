@@ -34,7 +34,7 @@ bool parseBitrateLimit(JsonVal body, int& out, std::string* err = nullptr) {
         if (err) *err = "Expected an integer bitrate limit";
         return false;
     }
-    out = int(std::clamp(value.num(), 1., 50.)) * 1000000;
+    out = int(std::clamp(value.num(), 1., 100.)) * 1000000;
     return true;
 }
 bool parseFiniteDouble(const std::string& raw, double& out) {

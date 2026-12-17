@@ -618,6 +618,25 @@ def main() -> int:
             race_hooks.pop("mode_reconnect_required", None)
 
             time.sleep(0.15)
+            cdp.evaluate(
+                """(() => {
+                  document.getElementById('qualityButton').click();
+                  const mode = document.querySelector('#panel option[value="ultra"]').parentElement;
+                  mode.value = 'ultra';
+                  mode.dispatchEvent(new Event('change'));
+                })()""",
+                session_id,
+            )
+            wait_until(
+                lambda: race_hooks.get("last_stream", {}).get("maxBitrateMbps") == 100,
+                "Ultra did not update the live bitrate",
+            )
+            before_reload = len(offer_requests)
+            cdp.evaluate("document.getElementById('reconnect').click()", session_id)
+            wait_until(
+                lambda: len(offer_requests) > before_reload and offer_requests[-1].get("maxBitrateMbps") == 100,
+                "Ultra did not persist on reconnect",
+            )
 
             with diag.lock:
                 errors = (

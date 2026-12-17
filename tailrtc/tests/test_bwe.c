@@ -925,6 +925,23 @@ static void test_initial_rtt_bwe_start(void)
     CHECK(bwe.target_bps == 12000000u);
     CHECK(tailrtc_bwe_on_initial_rtt(&bwe, 1.0, &bps) == 0);
 
+    /* Only Ultra on a very short path starts at 30 Mbps. */
+    tailrtc_bwe_init(&bwe, 300000u, 25000000u);
+    tailrtc_bwe_set_limits(&bwe, 300000u, 100000000u);
+    CHECK(tailrtc_bwe_on_initial_rtt(&bwe, 2.5, &bps) == 1);
+    CHECK(bps == 30000000u);
+    tailrtc_bwe_set_limits(&bwe, 300000u, 3000000u);
+    CHECK(bwe.target_bps == 3000000u);
+    bwe.loss_target_bps = 2000000u;
+    tailrtc_bwe_set_limits(&bwe, 300000u, 100000000u);
+    CHECK(bwe.target_bps == 2000000u);
+    tailrtc_bwe_init(&bwe, 300000u, 100000000u);
+    CHECK(tailrtc_bwe_on_initial_rtt(&bwe, 5.0, &bps) == 1);
+    CHECK(bps == 18000000u);
+    tailrtc_bwe_init(&bwe, 300000u, 50000000u);
+    CHECK(tailrtc_bwe_on_initial_rtt(&bwe, 2.5, &bps) == 1);
+    CHECK(bps == 18000000u);
+
     /* Respects max_bps cap below 12 Mbps */
     tailrtc_bwe_init(&bwe, 300000u, 8000000u);
     CHECK(tailrtc_bwe_on_initial_rtt(&bwe, 1.2, &bps) == 1);
