@@ -399,6 +399,7 @@ static void *io_thread_main(void *arg)
         } else {
             poll_timeout_ms = (tx_backpressure == 2) ? 2 : 15;
         }
+        if (tx_backpressure == 4) poll_timeout_ms = 0;
         int pr = WSAPoll(fds, 2, poll_timeout_ms);
         if (pr == SOCKET_ERROR && WSAGetLastError() != WSAEINTR) {
             break;

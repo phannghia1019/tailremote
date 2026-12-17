@@ -229,6 +229,8 @@ VideoPipeline::VideoPipeline(Display display,
                         stats->colorConvert = desktop->colorConvertMode();
                     }
 
+                    const bool interactive = isRadeon570(currentDisplay.gpu);
+                    InteractiveCapture pacing;
                     bool valid = false;
                     int settleRemaining = 0;
                     int lastPacedFps = 0;
@@ -261,9 +263,10 @@ VideoPipeline::VideoPipeline(Display display,
                         }
                         const bool kfPending = stats->forceKeyFrame.load(std::memory_order_relaxed);
                         const auto beforeCapture = std::chrono::steady_clock::now();
-                        const auto frameInterval = std::chrono::microseconds(1000000 / fps);
+                        const int pacedFps = interactive ? pacing.fpsLimit(fps) : fps;
+                        const auto frameInterval = std::chrono::microseconds(1000000 / pacedFps);
                         const int displayHz = currentDisplay.refreshRate > 0 ? currentDisplay.refreshRate : 60;
-                        const bool nativeRate = (fps >= displayHz - 1);
+                        const bool nativeRate = (pacedFps >= displayHz - 1) && !interactive;
                         unsigned waitMs = 100;
                         if (valid) {
                             const auto sinceLast = beforeCapture - lastSent;
@@ -328,9 +331,10 @@ VideoPipeline::VideoPipeline(Display display,
                         bool encoded = false;
                         // Resend a still frame on a fast post-motion settle burst, then every 250 ms.
                         if (valid && (changed || kfPending || now - lastSent >= stillInterval())) {
-                            const int rate = std::max(300000, targetBitrate_.load(std::memory_order_relaxed));
+                            const int target = std::max(300000, targetBitrate_.load(std::memory_order_relaxed));
+                            const int rate = pacing.bitrate(target, desktop->width(), desktop->height());
                             bool key = stats->forceKeyFrame.exchange(false, std::memory_order_acq_rel);
-                            if (encoder && (fps > openedFps || fps * 2 < openedFps || encoderForCpuInput != desktop->isSoftwareCapture())) {
+                            if (encoder && (fps > openedFps || fps * 2 < openedFps || encoderForCpuInput != (desktop->texture() == nullptr))) {
                                 encoder.reset();
                                 failed.clear();
                             }
@@ -364,11 +368,19 @@ VideoPipeline::VideoPipeline(Display display,
                                 stats->targetBitrate = rate;
                             }
 
+                            // A slow encoder probe can leave the initial GDI image seconds
+                            // out of date. Capture the latest desktop before sending the IDR.
+                            if (interactive && encOk && key && desktop->isSoftwareCapture() &&
+                                std::chrono::steady_clock::now() - now > std::chrono::milliseconds(100)) {
+                                stats->forceKeyFrame.store(true, std::memory_order_release);
+                                valid = false;
+                                continue;
+                            }
                             if (encOk) {
                                 const double rawUs = static_cast<double>(
                                     std::chrono::duration_cast<std::chrono::microseconds>(now - epoch).count());
-                                const double stepUs = 1000000.0 / static_cast<double>(fps);
-                                if (pacedTsUs < 0.0 || !changed || lastPacedFps != fps) {
+                                const double stepUs = 1000000.0 / static_cast<double>(pacedFps);
+                                if (pacedTsUs < 0.0 || !changed || lastPacedFps != pacedFps) {
                                     pacedTsUs = (pacedTsUs < 0.0) ? rawUs : std::max(rawUs, pacedTsUs + 1000.0);
                                 } else {
                                     const double cand = pacedTsUs + stepUs;
@@ -416,11 +428,16 @@ VideoPipeline::VideoPipeline(Display display,
 
                         if (encoded) {
                             const auto afterEncode = std::chrono::steady_clock::now();
-                            if (nativeRate && changed) {
+                            if (interactive && changed && desktop->isSoftwareCapture()) {
+                                const auto work = std::chrono::duration_cast<std::chrono::milliseconds>(afterEncode - beforeCapture);
+                                pacing.observe(static_cast<int>(work.count()), fps);
+                                // Do not add another frame period after a slow GDI readback.
+                                next = std::max(beforeCapture + frameInterval, afterEncode);
+                            } else if (nativeRate && changed) {
                                 const auto guardInterval = (frameInterval * 3) / 4;
                                 next = std::max(now + guardInterval, afterEncode);
                             } else {
-                                const bool resync = (lastPacedFps != fps) ||
+                                const bool resync = (lastPacedFps != pacedFps) ||
                                     (afterEncode - next > frameInterval * 2) ||
                                     (next - afterEncode > frameInterval * 2);
                                 const auto targetNext = resync
@@ -428,7 +445,7 @@ VideoPipeline::VideoPipeline(Display display,
                                     : (next + frameInterval);
                                 next = std::max(targetNext, afterEncode);
                             }
-                            lastPacedFps = fps;
+                            lastPacedFps = pacedFps;
                             if (next > afterEncode) {
                                 std::unique_lock lk(switchMutex_);
                                 switchCv_.wait_until(lk, next, [&] {

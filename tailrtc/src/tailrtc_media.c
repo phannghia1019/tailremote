@@ -477,6 +477,7 @@ static uint32_t rtp_header_ts(const uint8_t *hdr)
 
 /* Returns:
  *   0 if slab is drained (or not connected)
+ *   4 on Windows to poll incoming control packets between video bursts
  *   1 if backpressured with EAGAIN/EWOULDBLOCK (caller should enable POLLOUT)
  *   2 if backpressured with ENOBUFS (caller should use short poll backoff)
  *   3 if paced by token bucket (caller should use short poll backoff)
@@ -723,6 +724,13 @@ int tailrtc_drain_tx_slab(tailrtc_t *rtc)
         sent_pkts++;
         sent_bytes += (uint64_t)sent;
         tailrtc_slab_release_read(&rtc->tx_slab, idx);
+#if defined(_WIN32)
+        // Yield to input/feedback without sleeping or discarding a partial frame.
+        if (sent_pkts >= 32) {
+            backpressure = 4;
+            break;
+        }
+#endif
     }
 
     if (sent_pkts > 0) {

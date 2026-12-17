@@ -201,6 +201,23 @@ static void testSoftwareBridgeRecoveryPolicy() {
 }
 
 int main() {
+    CHECK(isRadeon570("Radeon RX 570 Series"));
+    CHECK(isRadeon570("AMD Radeon RX 570"));
+    CHECK(!isRadeon570("AMD Radeon RX 5700 XT"));
+    CHECK(!isRadeon570("RX 580"));
+    InteractiveCapture pacing;
+    CHECK(pacing.fpsLimit(120) == 60);
+    for (int i = 0; i < 7; ++i) pacing.observe(30, 60);
+    CHECK(!pacing.limited);
+    pacing.observe(30, 60);
+    CHECK(pacing.fpsLimit(60) == 30);
+    CHECK(pacing.bitrate(50000000, 1280, 720) == 5000000);
+    CHECK(pacing.bitrate(50000000, 1920, 1080) == 10000000);
+    CHECK(pacing.bitrate(3000000, 1920, 1080) == 3000000);
+    for (int i = 0; i < 44; ++i) pacing.observe(12, 60);
+    CHECK(pacing.limited);
+    pacing.observe(12, 60);
+    CHECK(!pacing.limited && pacing.bitrate(50000000, 1920, 1080) == 50000000);
     testSoftwareFallbackPolicy();
     testSoftwareBridgeRecoveryPolicy();
     testDesktopSwitchPolicy();

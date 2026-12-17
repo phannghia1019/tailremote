@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "../media/CapturePolicy.h"
 #include "Json.h"
 #include "Service.h"
 #include "TailHTTP.h"
@@ -265,7 +266,7 @@ bool Session::answer(const std::string& offer, const std::string& ip, bool audio
         const bool autoSelect = requested.empty() || requested == "AUTO";
         const std::string prefUpper = toUpperAscii(preferredCodec);
         const bool asksH265 = (!autoSelect && (requested == "H265" || requested == "HEVC")) ||
-                              (autoSelect && (prefUpper == "H265" || prefUpper == "HEVC"));
+                              (autoSelect && !isRadeon570(display_.gpu) && (prefUpper == "H265" || prefUpper == "HEVC"));
         const bool hasHevc = asksH265 ? rtc_.ensureHevcSupported() : rtc_.hevcSupported();
         const bool wantH265 = asksH265 && hasHevc;
         if (!autoSelect && (requested == "H265" || requested == "HEVC") && !hasHevc) {

@@ -358,6 +358,7 @@ std::unique_ptr<Desktop> Desktop::create(const Display& display, std::string* er
 }
 
 bool Desktop::init(const Display& display, std::string* err, int targetWidth, int targetHeight) {
+    interactiveGdi_ = isRadeon570(display.gpu);
     bounds_ = display.bounds;
     displayName_ = display.name;
     monitorCapture_ = !display.window;

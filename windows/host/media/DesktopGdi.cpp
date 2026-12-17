@@ -217,6 +217,33 @@ bool Desktop::initSoftwareGdiFallback(std::string* err, bool recoverable) {
     graphics_.reset();
     resetCachedCaptureState();
     outputDevice_.Reset();
+    const UINT w = static_cast<UINT>(std::max<LONG>(0, bounds_.right - bounds_.left));
+    const UINT h = static_cast<UINT>(std::max<LONG>(0, bounds_.bottom - bounds_.top));
+    if (!ensureSoftwareGdiSurface(w, h)) {
+        setHrError(E_FAIL, "Create software GDI capture surface", err);
+        return false;
+    }
+    hdr_ = false;
+    gdiSecureFallback_ = false;
+    softwareGdiFallback_ = true;
+    softwareGdiRecoverable_ = recoverable;
+    probedBridgePid_ = 0;
+    fallbackDupDeadline_ = 0;
+    nextGdiCaptureAt_ = 0;
+    nextBridgeRetryAt_ = recoverable ? GetTickCount64() + softwareBridgeProbeDelayMs_ : 0;
+
+    // Capture can fail even when the existing shader and NV12 target are usable.
+    // Keep the conversion and encoding on that device if the upload succeeds.
+    if (interactiveGdi_ && recoverable && device_ && context_ && surface_ && yRtv_ && uvRtv_ &&
+        SUCCEEDED(device_->GetDeviceRemovedReason())) {
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = w;
+        desc.Height = h;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (SUCCEEDED(device_->CreateTexture2D(&desc, nullptr, &gdiUpload_))) return true;
+    }
     surface_.Reset();
     yRtv_.Reset();
     uvRtv_.Reset();
@@ -240,21 +267,7 @@ bool Desktop::initSoftwareGdiFallback(std::string* err, bool recoverable) {
     context_.Reset();
     device_.Reset();
 
-    const UINT w = static_cast<UINT>(std::max<LONG>(0, bounds_.right - bounds_.left));
-    const UINT h = static_cast<UINT>(std::max<LONG>(0, bounds_.bottom - bounds_.top));
-    if (!ensureSoftwareGdiSurface(w, h)) {
-        setHrError(E_FAIL, "Create software GDI capture surface", err);
-        return false;
-    }
-    hdr_ = false;
-    gdiSecureFallback_ = false;
-    softwareGdiFallback_ = true;
-    softwareGdiRecoverable_ = recoverable;
-    probedBridgePid_ = 0;
-    fallbackDupDeadline_ = 0;
     colorConvertMode_ = "cpu_bt709";
-    nextGdiCaptureAt_ = 0;
-    nextBridgeRetryAt_ = recoverable ? (GetTickCount64() + softwareBridgeProbeDelayMs_) : 0;
     return true;
 }
 
@@ -296,6 +309,7 @@ CaptureResult Desktop::captureSoftwareGdi(unsigned timeout, bool showCursor, std
     }
     const UINT w = static_cast<UINT>(std::max<LONG>(0, bounds_.right - bounds_.left));
     const UINT h = static_cast<UINT>(std::max<LONG>(0, bounds_.bottom - bounds_.top));
+    const auto captureStart = GetTickCount64();
     if (!ensureSoftwareGdiSurface(w, h)) {
         setHrError(E_FAIL, "Create software GDI capture surface", err);
         return CaptureResult::Error;
@@ -318,13 +332,24 @@ CaptureResult Desktop::captureSoftwareGdi(unsigned timeout, bool showCursor, std
         return CaptureResult::Error;
     }
     GdiFlush();
-    bgraToNv12Bt709Scaled(static_cast<const uint8_t*>(dibBits_), static_cast<int>(w) * 4,
-                          static_cast<int>(w), static_cast<int>(h),
-                          width_, height_, nv12Buffer_.data());
+    if (gdiUpload_) {
+        context_->UpdateSubresource(gdiUpload_.Get(), 0, nullptr, dibBits_, w * 4, 0);
+        if (!convertWithShader(gdiUpload_.Get(), nullptr) || FAILED(device_->GetDeviceRemovedReason())) {
+            gdiUpload_.Reset();
+            surface_.Reset();
+            colorConvertMode_ = "cpu_bt709";
+        }
+    }
+    if (!gdiUpload_) {
+        bgraToNv12Bt709Scaled(static_cast<const uint8_t*>(dibBits_), static_cast<int>(w) * 4,
+                              static_cast<int>(w), static_cast<int>(h),
+                              width_, height_, nv12Buffer_.data());
+    }
     cursorEmbedded_ = false;
     lastShowCursor_ = showCursor;
     received_ = true;
-    nextGdiCaptureAt_ = GetTickCount64() + 33;
+    // The outer pipeline already paces frames. Include capture work in the period.
+    nextGdiCaptureAt_ = interactiveGdi_ ? captureStart + 16 : GetTickCount64() + 33;
     return CaptureResult::Frame;
 }
 } // namespace tv

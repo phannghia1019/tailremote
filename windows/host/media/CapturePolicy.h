@@ -4,8 +4,35 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <string_view>
 
 namespace tv {
+
+inline bool isRadeon570(std::string_view name) {
+    const auto pos = name.find("RX 570");
+    if (pos == std::string_view::npos) return false;
+    const auto end = pos + 6;
+    return end == name.size() || name[end] == ' ';
+}
+
+// Keep the negotiated encoder clock stable. Adapt submission rate and bitrate
+// only after sustained overload, and recover more slowly to avoid oscillation.
+struct InteractiveCapture {
+    int slow = 0, fast = 0;
+    bool limited = false;
+    void observe(int workMs, int fps) {
+        const int budget = 1000 / std::clamp(fps, 1, 60);
+        slow = workMs > budget + 4 ? std::min(8, slow + 1) : 0;
+        fast = workMs <= budget ? std::min(45, fast + 1) : 0;
+        if (slow == 8) limited = true;
+        if (fast == 45) limited = false;
+    }
+    int fpsLimit(int fps) const { return std::min(fps, limited ? 30 : 60); }
+    int bitrate(int target, int width, int height) const {
+        if (!limited) return target;
+        return std::min(target, width * int64_t(height) <= 1280 * 720 ? 5000000 : 10000000);
+    }
+};
 
 enum class DuplicationErrorKind {
     Transient,

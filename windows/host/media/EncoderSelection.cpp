@@ -199,6 +199,9 @@ std::unique_ptr<Encoder> selectNv12Encoder(int width, int height, VideoCodec cod
 
     std::vector<Measured> ranked;
     std::vector<uint8_t> probeNv12;
+    // Try the previous winner first, even when it is GPU 1 or 2. Do not
+    // benchmark every earlier adapter again while the viewer waits for video.
+    std::vector<Candidate> candidates;
     ComPtr<IDXGIFactory1> factory;
     if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
         for (UINT i = 0;; ++i) {
@@ -215,27 +218,31 @@ std::unique_ptr<Encoder> selectNv12Encoder(int width, int height, VideoCodec cod
             for (auto& name : encoders(d.VendorId, codec)) {
                 Candidate c{name, name + " (GPU " + std::to_string(i) + ")", device};
                 if (std::find(failed.begin(), failed.end(), c.label) != failed.end()) continue;
-                std::string candErr;
-                auto encoder = open(c, &candErr);
-                if (!encoder) {
-                    std::fprintf(stderr, "%s: %s\n", c.label.c_str(), candErr.c_str());
-                    continue;
-                }
-                if (c.label == cached) {
-                    implementation = c.label;
-                    return encoder;
-                }
-                if (probeNv12.empty()) {
-                    probeNv12.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 3 / 2, 128);
-                }
-                EncoderMetrics metrics{};
-                if (!measure(*encoder, nullptr, probeNv12.data(), fps, false, metrics, &candErr)) {
-                    std::fprintf(stderr, "%s: %s\n", c.label.c_str(), candErr.c_str());
-                    continue;
-                }
-                ranked.push_back({std::move(c), metrics});
+                if (c.label == cached) candidates.insert(candidates.begin(), std::move(c));
+                else candidates.push_back(std::move(c));
             }
         }
+    }
+    for (auto& c : candidates) {
+        std::string candErr;
+        auto encoder = open(c, &candErr);
+        if (!encoder) {
+            std::fprintf(stderr, "%s: %s\n", c.label.c_str(), candErr.c_str());
+            continue;
+        }
+        if (c.label == cached) {
+            implementation = c.label;
+            return encoder;
+        }
+        if (probeNv12.empty()) {
+            probeNv12.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 3 / 2, 128);
+        }
+        EncoderMetrics metrics{};
+        if (!measure(*encoder, nullptr, probeNv12.data(), fps, false, metrics, &candErr)) {
+            std::fprintf(stderr, "%s: %s\n", c.label.c_str(), candErr.c_str());
+            continue;
+        }
+        ranked.push_back({std::move(c), metrics});
     }
 
     insertionSort(ranked.begin(), ranked.end(), [fps](const Measured& a, const Measured& b) {

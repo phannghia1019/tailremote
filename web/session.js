@@ -438,6 +438,7 @@ export function initSession({
         }
         if (data === 'direction-switched') directionSwitched();
       };
+      const rx570 = /RX 570( |$)/.test(display.gpu || '');
       const stream = new MediaStream();
       let firstFrameReady = false;
       const isStreamReady = () => video.srcObject === stream && video.videoWidth > 0 && video.readyState >= 2;
@@ -473,7 +474,10 @@ export function initSession({
             }, { once: true });
           }
           ensureVideoPlaying();
-          const retryWaitMs = 2500 + startupRecoveryAttempts * 2000;
+          // GDI and hardware encoder initialization can outlast the normal
+          // first-frame deadline. Give a connected, silent RX 570 time to start.
+          const coldStart = rx570 && pc.connectionState === 'connected' && !diagBefore?.packetsReceived;
+          const retryWaitMs = (coldStart ? 5500 : 2500) + startupRecoveryAttempts * 2000;
           session.firstFrameTimer = setTimeout(async () => {
             session.firstFrameTimer = null;
             if (current !== session || firstFrameReady || document.visibilityState !== 'visible' || hostUpdating || suppressAutoReconnect) return;
@@ -649,7 +653,7 @@ export function initSession({
         pixelHeight: Math.max(2, Math.floor(Math.round(display.pixelHeight) / 2) * 2),
       };
       const effectiveCodec = hevcAutoFallback && prefs.codec === 'auto' ? 'H264' : prefs.codec;
-      const autoHEVC = effectiveCodec === 'auto' &&
+      const autoHEVC = effectiveCodec === 'auto' && !rx570 &&
         await supportsEfficientHEVC(host.codecs, localCodecs, streamGeometry, prefs.fps);
       const preferred = codecName(effectiveCodec === 'auto' ? (autoHEVC ? 'H265' : 'H264') : effectiveCodec);
       if (localCodecs.length && transceiver.setCodecPreferences) {

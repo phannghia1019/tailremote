@@ -54,7 +54,7 @@ public:
     }
     ID3D11Device* device() const { return device_.Get(); }
     ID3D11Texture2D* texture() const { return surface_.Get(); }
-    const uint8_t* nv12Data() const { return softwareGdiFallback_ ? nv12Buffer_.data() : nullptr; }
+    const uint8_t* nv12Data() const { return softwareGdiFallback_ && !gdiUpload_ ? nv12Buffer_.data() : nullptr; }
     bool isSoftwareCapture() const { return softwareGdiFallback_; }
     uint32_t probedBridgePid() const { return probedBridgePid_; }
     void setSoftwareBridgeRecoveryPolicy(uint64_t probeDelayMs, uint32_t suppressedPid);
@@ -106,6 +106,8 @@ private:
     bool usingFallbackAdapter_ = false;
     bool gdiSecureFallback_ = false;
     bool softwareGdiFallback_ = false;
+    bool interactiveGdi_ = false;
+    ComPtr<ID3D11Texture2D> gdiUpload_;
     bool softwareGdiRecoverable_ = false;
     uint32_t probedBridgePid_ = 0;
     uint32_t suppressedBridgePid_ = 0;

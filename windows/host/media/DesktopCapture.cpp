@@ -43,7 +43,7 @@ bool Desktop::isSecureDesktopActive() {
 }
 
 const char* Desktop::captureMode() const {
-    if (softwareGdiFallback_) return "gdi_software";
+    if (softwareGdiFallback_) return gdiUpload_ ? "gdi_d3d11" : "gdi_software";
     if (wgcBridge_) return "wgc_bridge";
     if (graphics_) return "wgc";
     if (duplication_) return "dxgi";
