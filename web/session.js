@@ -21,6 +21,8 @@ import {
 const AUTO_RECONNECT_DELAYS = [250, 500, 1000, 2000, 3500, 5000];
 const AUTO_RECONNECT_STEADY_DELAY_MS = 5000;
 const AUTO_RECONNECT_MAX_MS = 120000;
+// Let established ICE paths recover from short network changes before replacing the session.
+const STREAM_DISCONNECT_GRACE_MS = 3500;
 const ALLOWED_CURSOR_SHAPES = new Set([
   'default', 'text', 'pointer', 'ew-resize', 'ns-resize', 'nwse-resize',
   'nesw-resize', 'move', 'wait', 'progress', 'crosshair', 'not-allowed', 'grab', 'grabbing',
@@ -625,7 +627,7 @@ export function initSession({
           disconnectTimer = setTimeout(() => {
             if (hostUpdating || current !== session || pc.connectionState !== 'disconnected') return;
             scheduleAutoReconnect(t('conn.lost'));
-          }, 1500);
+          }, firstFrameReady ? STREAM_DISCONNECT_GRACE_MS : 1500);
         } else if (pc.connectionState === 'failed') {
           jb.stop();
           snapshotRtcStats(pc);

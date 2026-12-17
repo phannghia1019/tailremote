@@ -472,7 +472,10 @@ test('visibilitychange foreground watchdog checks decoded frame progress and rec
     const recoveredPc = activePc;
     activePc.connectionState = 'disconnected';
     activePc.onconnectionstatechange();
-    t.mock.timers.tick(1500);
+    t.mock.timers.tick(2500);
+    assert.equal(getEl('connection').hidden, true);
+    assert.equal(offerCalls, 3);
+    t.mock.timers.tick(1000);
     assert.equal(getEl('connection').hidden, false);
     sentRaw.length = 0;
     activePc.connectionState = 'connected';
@@ -486,7 +489,7 @@ test('visibilitychange foreground watchdog checks decoded frame progress and rec
     // Buffered video playing during an outage must not cancel the retry.
     activePc.connectionState = 'disconnected';
     activePc.onconnectionstatechange();
-    t.mock.timers.tick(1500);
+    t.mock.timers.tick(3500);
     video.onplaying();
     t.mock.timers.tick(300);
     await flush();
